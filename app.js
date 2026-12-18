@@ -46,6 +46,8 @@ function updateUrlDemoState(state, { replace = false } = {}) {
 
 function initDashboard() {
   const els = {
+    mobileTopbar: document.getElementById("mobile-topbar"),
+    mainContent: document.getElementById("main-content"),
     sidebar: document.getElementById("sidebar"),
     sidebarBackdrop: document.getElementById("sidebar-backdrop"),
     navToggle: document.getElementById("nav-toggle"),
@@ -61,6 +63,7 @@ function initDashboard() {
     themeButtons: [...document.querySelectorAll("[data-theme-toggle]")],
     summaryTiles: document.getElementById("summary-tiles"),
     tileDueTodayMeta: document.getElementById("tile-due-today-meta"),
+    toolbar: document.getElementById("toolbar"),
     searchInput: document.getElementById("filter-search"),
     clientSelect: document.getElementById("filter-client"),
     ownerSelect: document.getElementById("filter-owner"),
@@ -111,10 +114,29 @@ function initDashboard() {
     },
   });
 
+  const mobileMediaQuery =
+    typeof window !== "undefined" && typeof window.matchMedia === "function"
+      ? window.matchMedia("(max-width: 860px)")
+      : { matches: false, addEventListener: null, removeEventListener: null };
+
+  function syncModalInertState() {
+    const drawerOpen = !els.detailDrawer.hidden;
+    const mobileMode = Boolean(mobileMediaQuery.matches);
+    const sidebarOpen = mobileMode && els.sidebar.classList.contains("is-open");
+
+    els.mobileTopbar.inert = drawerOpen || sidebarOpen;
+    els.mainContent.inert = drawerOpen || sidebarOpen;
+    els.sidebar.inert = drawerOpen || (mobileMode && !sidebarOpen);
+  }
+
   function openSidebar() {
+    if (!els.detailDrawer.hidden) {
+      closeDrawer({ returnFocus: false });
+    }
     els.sidebar.classList.add("is-open");
     els.sidebarBackdrop.hidden = false;
     els.navToggle.setAttribute("aria-expanded", "true");
+    syncModalInertState();
     els.navClose.focus();
   }
 
@@ -122,6 +144,7 @@ function initDashboard() {
     els.sidebar.classList.remove("is-open");
     els.sidebarBackdrop.hidden = true;
     els.navToggle.setAttribute("aria-expanded", "false");
+    syncModalInertState();
     if (returnFocus) {
       els.navToggle.focus();
     }
@@ -130,6 +153,10 @@ function initDashboard() {
   function openDrawer(itemId, triggerEl = null) {
     const item = state.itemsById.get(itemId);
     if (!item) return;
+
+    if (els.sidebar.classList.contains("is-open")) {
+      closeSidebar({ returnFocus: false });
+    }
 
     state.selectedItemId = itemId;
     state.lastDrawerTrigger = triggerEl || document.activeElement;
@@ -147,6 +174,7 @@ function initDashboard() {
     els.detailDrawer.hidden = false;
     document.body.classList.add("drawer-open");
     renderAll();
+    syncModalInertState();
     els.drawerClose.focus();
   }
 
@@ -161,6 +189,7 @@ function initDashboard() {
     els.drawerBackdrop.hidden = true;
     document.body.classList.remove("drawer-open");
     renderAll();
+    syncModalInertState();
 
     if (returnFocus) {
       const target =
@@ -173,6 +202,9 @@ function initDashboard() {
   }
 
   function renderAll() {
+    els.summaryTiles.hidden = false;
+    els.toolbar.hidden = false;
+
     const view = selectWorkView(state.derivedItems, state.filters, state.directory);
     const scopedForTiles = filterWorkItems(state.derivedItems, {
       ...state.filters,
@@ -268,6 +300,10 @@ function initDashboard() {
     els.loadingState.hidden = false;
     els.errorState.hidden = true;
     els.emptyState.hidden = true;
+    els.summaryTiles.hidden = true;
+    els.toolbar.hidden = true;
+    els.stateBanner.hidden = true;
+    els.refDatePill.hidden = true;
     els.groupControls.hidden = true;
     els.workGroups.innerHTML = "";
     els.subtitle.textContent = "Loading studio work…";
@@ -292,6 +328,17 @@ function initDashboard() {
     } catch (err) {
       state.isLoading = false;
       state.error = err;
+      state.today = "";
+      state.directory = null;
+      state.derivedItems = [];
+      state.itemsById = new Map();
+      state.stageCounts = {};
+      state.renderedGroupKeys = [];
+      els.stageLinks.innerHTML = "";
+      els.clientLinks.innerHTML = "";
+      els.summaryTiles.hidden = true;
+      els.toolbar.hidden = true;
+      els.refDatePill.hidden = true;
       els.loadingState.hidden = true;
       els.errorState.hidden = false;
       els.errorMessage.textContent = err?.message || "Failed to load JSON data files.";
@@ -304,10 +351,30 @@ function initDashboard() {
     renderAll();
   }
 
-  // Mobile drawer events
+  // Mobile drawer events & viewport resize cleanup
   els.navToggle.addEventListener("click", openSidebar);
   els.navClose.addEventListener("click", () => closeSidebar({ returnFocus: true }));
   els.sidebarBackdrop.addEventListener("click", () => closeSidebar({ returnFocus: true }));
+
+  function handleViewportChange(event) {
+    if (!event.matches) {
+      closeSidebar({ returnFocus: false });
+    } else {
+      syncModalInertState();
+    }
+  }
+
+  if (typeof mobileMediaQuery.addEventListener === "function") {
+    mobileMediaQuery.addEventListener("change", handleViewportChange);
+    window.addEventListener(
+      "pagehide",
+      () => {
+        mobileMediaQuery.removeEventListener("change", handleViewportChange);
+      },
+      { once: true }
+    );
+  }
+  syncModalInertState();
 
   // Detail drawer events
   els.drawerClose.addEventListener("click", () => closeDrawer({ returnFocus: true }));

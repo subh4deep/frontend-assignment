@@ -83,7 +83,7 @@ export function renderSidebar({ stageLinksEl, clientLinksEl, totalSummary, stage
         type="button"
         class="nav-btn ${isActive ? "is-active" : ""}"
         data-nav-stage="${escapeHtml(stage.key)}"
-        aria-current="${isActive ? "page" : "false"}"
+        ${isActive ? 'aria-current="page"' : ""}
       >
         <span>${escapeHtml(stage.label)}</span>
         <span class="nav-count">${count}</span>
@@ -127,7 +127,11 @@ export function renderHeader({
   demoState,
   theme,
 }) {
-  if (filters.client !== "all") {
+  if (filters.client !== "all" && filters.stage !== "all") {
+    const stageLabel = STAGE_LABELS[filters.stage] || filters.stage;
+    pageEyebrowEl.textContent = `${filters.client} · ${stageLabel}`;
+    pageTitleEl.textContent = filters.client;
+  } else if (filters.client !== "all") {
     pageEyebrowEl.textContent = "Client";
     pageTitleEl.textContent = filters.client;
   } else if (filters.stage !== "all") {
@@ -400,28 +404,33 @@ export function renderWorkContent({
     .map((group) => {
       const isCollapsed = collapsedGroups.has(group.key);
       const panelId = `group-panel-${group.key}`;
+      const toggleLabel = `${isCollapsed ? "Expand" : "Collapse"} ${group.label} (${group.count} ${
+        group.count === 1 ? "job" : "jobs"
+      })`;
       return `
         <section
           class="triage-group group-tone-${escapeHtml(group.tone)}"
           aria-labelledby="group-heading-${escapeHtml(group.key)}"
           data-group-key="${escapeHtml(group.key)}"
         >
-          <h2 class="triage-group-heading" id="group-heading-${escapeHtml(group.key)}">
+          <div class="triage-group-head">
+            <span class="group-chevron" aria-hidden="true">${isCollapsed ? "▸" : "▾"}</span>
+            <div class="group-title-wrap">
+              <h2 class="triage-group-title" id="group-heading-${escapeHtml(group.key)}">${escapeHtml(
+                group.label
+              )}</h2>
+              <span class="triage-group-desc">${escapeHtml(group.description)}</span>
+            </div>
+            <span class="triage-group-count">${group.count}</span>
             <button
               type="button"
               class="triage-group-toggle"
               data-group-toggle="${escapeHtml(group.key)}"
               aria-expanded="${isCollapsed ? "false" : "true"}"
               aria-controls="${escapeHtml(panelId)}"
-            >
-              <span class="group-chevron" aria-hidden="true">${isCollapsed ? "▸" : "▾"}</span>
-              <span class="group-title-wrap">
-                <span class="triage-group-title">${escapeHtml(group.label)}</span>
-                <span class="triage-group-desc">${escapeHtml(group.description)}</span>
-              </span>
-              <span class="triage-group-count">${group.count}</span>
-            </button>
-          </h2>
+              aria-label="${escapeHtml(toggleLabel)}"
+            ></button>
+          </div>
           <div id="${escapeHtml(panelId)}" class="triage-group-panel" ${isCollapsed ? "hidden" : ""}>
             <ul class="work-list">
               ${group.items.map((item) => renderWorkRow(item, selectedItemId)).join("")}
