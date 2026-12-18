@@ -226,6 +226,25 @@ test("filters & sorting: summary counts and filters match 1-to-1 and support all
     assert.equal(result.length, summary.byStatus[status]);
   }
 
+  // Regression: selecting only status=blocked returns all 4 blocked records and matches Blocked tile.
+  const blockedOnly = filterWorkItems(derived, { status: STATUSES.BLOCKED });
+  assert.deepEqual(
+    blockedOnly.map((item) => item.id),
+    ["WRD-113", "WRD-120", "WRD-121", "WRD-128"]
+  );
+  assert.equal(blockedOnly.length, summary.blocked);
+  assert.equal(
+    filterWorkItems(derived, { quickFilter: QUICK_FILTERS.BLOCKED }).length,
+    blockedOnly.length
+  );
+  // Combining client=Bloom Skincare with status=blocked narrows to 2 records.
+  assert.deepEqual(
+    filterWorkItems(derived, { client: "Bloom Skincare", status: STATUSES.BLOCKED }).map(
+      (item) => item.id
+    ),
+    ["WRD-121", "WRD-128"]
+  );
+
   // Client & brand filters.
   assert.equal(filterWorkItems(derived, { client: "Bloom Skincare" }).length, 10);
   assert.equal(

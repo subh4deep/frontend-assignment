@@ -4,7 +4,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { DEMO_STATES, QUICK_FILTERS, SORT_OPTIONS } from "../js/constants.js";
+import { DEMO_STATES, QUICK_FILTERS, SORT_OPTIONS, STATUSES } from "../js/constants.js";
 import { loadStudioData } from "../js/data.js";
 import { computeSummary, deriveWorkItems } from "../js/derive.js";
 import { escapeHtml, hasActiveFilters } from "../js/dom.js";
@@ -145,6 +145,25 @@ test("render integration: renders normal, empty, filtered-empty, and overload st
   const sunriseSummary = computeSummary(sunriseItems, normalData.directory);
   assert.equal(sunriseSummary.overdue, 4);
   assert.equal(sunriseSummary.waitingOnClient, 3);
+
+  // Regression: status=blocked alone renders all 4 blocked records matching the Blocked tile
+  const blockedOnlyView = selectWorkView(
+    normalDerived,
+    createFilters({ status: STATUSES.BLOCKED }),
+    normalData.directory
+  );
+  assert.equal(blockedOnlyView.items.length, 4);
+  assert.equal(blockedOnlyView.totalSummary.blocked, 4);
+  const blockedPanels = makePanelRefs();
+  renderWorkContent({
+    ...blockedPanels,
+    view: blockedOnlyView,
+    demoState: DEMO_STATES.NORMAL,
+    activeFiltersPresent: true,
+  });
+  for (const id of ["WRD-113", "WRD-120", "WRD-121", "WRD-128"]) {
+    assert.ok(blockedPanels.groupsEl.innerHTML.includes(id), `Missing ${id} in blocked view`);
+  }
 
   // Filtered-empty state
   const emptyFilteredView = selectWorkView(
