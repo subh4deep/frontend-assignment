@@ -152,6 +152,12 @@ export function sortWorkItems(derivedItems, sortBy = SORT_OPTIONS.TRIAGE) {
         if (a.daysDelta !== b.daysDelta) return a.daysDelta - b.daysDelta;
         return compareIds(a, b);
       }
+      case SORT_OPTIONS.TITLE: {
+        const titleCmp = a.title.localeCompare(b.title);
+        if (titleCmp !== 0) return titleCmp;
+        if (a.daysDelta !== b.daysDelta) return a.daysDelta - b.daysDelta;
+        return compareIds(a, b);
+      }
       case SORT_OPTIONS.CLIENT: {
         const clientCmp = a.client.localeCompare(b.client);
         if (clientCmp !== 0) return clientCmp;

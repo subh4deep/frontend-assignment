@@ -142,6 +142,7 @@ export const SORT_OPTIONS = Object.freeze({
   DUE_ASC: "due_asc",
   DUE_DESC: "due_desc",
   PRIORITY: "priority",
+  TITLE: "title",
   CLIENT: "client",
   ID: "id",
 });

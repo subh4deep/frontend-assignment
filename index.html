@@ -1,56 +1,213 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="light">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>All work · Workspace</title>
+  <link rel="icon" href="data:,">
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem("studio-work-tracker-theme");
+        var theme = saved === "dark" || saved === "light"
+          ? saved
+          : (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+        document.documentElement.setAttribute("data-theme", theme);
+        document.documentElement.style.colorScheme = theme;
+      } catch (e) {}
+    })();
+  </script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&family=JetBrains+Mono:wght@400&family=Newsreader:ital,opsz,wght@0,6..72,400;1,6..72,400&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-  <aside class="sidebar">
-    <div class="brand">Workspace</div>
-    <nav>
+  <a class="skip-link" href="#main-content">Skip to work items</a>
+
+  <header class="mobile-topbar">
+    <button
+      id="nav-toggle"
+      class="icon-btn"
+      type="button"
+      aria-controls="sidebar"
+      aria-expanded="false"
+      aria-label="Open navigation menu"
+    >
+      <span aria-hidden="true">☰</span>
+      <span>Menu</span>
+    </button>
+    <span class="mobile-brand">Workspace</span>
+    <button
+      id="mobile-theme-toggle"
+      class="icon-btn"
+      type="button"
+      data-theme-toggle
+      aria-label="Toggle color theme"
+    >
+      Theme
+    </button>
+  </header>
+
+  <div id="sidebar-backdrop" class="sidebar-backdrop" hidden></div>
+
+  <aside id="sidebar" class="sidebar" aria-label="Workspace navigation">
+    <div class="sidebar-head">
+      <div class="brand">Workspace</div>
+      <button
+        id="nav-close"
+        class="icon-btn sidebar-close"
+        type="button"
+        aria-label="Close navigation menu"
+      >
+        ✕
+      </button>
+    </div>
+
+    <nav class="sidebar-nav">
       <p class="nav-label">Production</p>
-      <a class="nav-link is-active" href="#">All work</a>
-      <a class="nav-link" href="#">Shoots</a>
-      <a class="nav-link" href="#">Post</a>
-      <a class="nav-link" href="#">Deliveries</a>
+      <div id="stage-links" class="nav-group"></div>
 
       <p class="nav-label">Clients</p>
-      <div id="client-links"></div>
-
-      <p class="nav-label">Internal</p>
-      <a class="nav-link" href="#">Admin</a>
-      <a class="nav-link" href="#">Hiring</a>
+      <div id="client-links" class="nav-group"></div>
     </nav>
   </aside>
 
-  <main class="main">
+  <main id="main-content" class="main" tabindex="-1">
     <header class="page-head">
-      <p class="eyebrow">Production</p>
-      <h1>All work</h1>
-      <p class="subtitle" id="subtitle"></p>
+      <div class="page-head-main">
+        <p class="eyebrow" id="page-eyebrow">Production</p>
+        <h1 id="page-title">All work</h1>
+        <div class="subtitle-row">
+          <p class="subtitle" id="subtitle">Loading studio work…</p>
+          <span class="ref-date-pill" id="ref-date-pill" hidden>
+            <span class="ref-date-label">Reference date:</span>
+            <time id="ref-date-value" datetime=""></time>
+          </span>
+        </div>
+      </div>
+
+      <div class="header-controls">
+        <div class="demo-switcher" role="group" aria-label="Demo dataset state">
+          <button type="button" class="seg-btn" data-demo-state="normal" aria-pressed="true">Normal (50)</button>
+          <button type="button" class="seg-btn" data-demo-state="empty" aria-pressed="false">Empty (0)</button>
+          <button type="button" class="seg-btn" data-demo-state="overload" aria-pressed="false">Overload (250)</button>
+        </div>
+
+        <button
+          id="theme-toggle"
+          class="theme-btn"
+          type="button"
+          data-theme-toggle
+          aria-pressed="false"
+          aria-label="Switch to dark theme"
+        >
+          <span class="theme-indicator" aria-hidden="true"></span>
+          <span class="theme-text">Dark mode</span>
+        </button>
+      </div>
     </header>
 
-    <table class="work-table">
-      <thead>
-        <tr>
-          <th>ID</th>
-          <th>Title</th>
-          <th>Client</th>
-          <th>Brand</th>
-          <th>Type</th>
-          <th>Status</th>
-          <th>Priority</th>
-          <th>Owners</th>
-          <th>Due</th>
-        </tr>
-      </thead>
-      <tbody id="rows"></tbody>
-    </table>
+    <section class="summary-grid" id="summary-tiles" aria-label="Work summary metrics">
+      <button type="button" class="summary-tile tile-overdue" data-quick-filter="overdue" aria-pressed="false">
+        <span class="tile-label">Overdue</span>
+        <span class="tile-count" data-tile-count="overdue">—</span>
+        <span class="tile-meta">Past reference date</span>
+      </button>
+
+      <button type="button" class="summary-tile tile-due-today" data-quick-filter="due_today" aria-pressed="false">
+        <span class="tile-label">Due today</span>
+        <span class="tile-count" data-tile-count="due_today">—</span>
+        <span class="tile-meta" id="tile-due-today-meta">On reference date</span>
+      </button>
+
+      <button type="button" class="summary-tile tile-blocked" data-quick-filter="blocked" aria-pressed="false">
+        <span class="tile-label">Blocked</span>
+        <span class="tile-count" data-tile-count="blocked">—</span>
+        <span class="tile-meta">Needs unblocking</span>
+      </button>
+
+      <button type="button" class="summary-tile tile-waiting" data-quick-filter="waiting_on_client" aria-pressed="false">
+        <span class="tile-label">Waiting on client</span>
+        <span class="tile-count" data-tile-count="waiting_on_client">—</span>
+        <span class="tile-meta">Client review queue</span>
+      </button>
+    </section>
+
+    <section class="toolbar" aria-label="Search and filter work">
+      <div class="toolbar-grid">
+        <div class="field field-search">
+          <label class="field-label" for="filter-search">Search</label>
+          <input
+            id="filter-search"
+            type="search"
+            placeholder="Search ID, title, client, brand, type, owner…"
+            autocomplete="off"
+          >
+        </div>
+
+        <div class="field">
+          <label class="field-label" for="filter-client">Client</label>
+          <select id="filter-client">
+            <option value="all">All clients</option>
+          </select>
+        </div>
+
+        <div class="field">
+          <label class="field-label" for="filter-owner">Person</label>
+          <select id="filter-owner">
+            <option value="all">All people</option>
+          </select>
+        </div>
+
+        <div class="field">
+          <label class="field-label" for="filter-status">Status</label>
+          <select id="filter-status">
+            <option value="all">All statuses</option>
+          </select>
+        </div>
+
+        <div class="field">
+          <label class="field-label" for="filter-sort">Sort by</label>
+          <select id="filter-sort">
+            <option value="triage">Triage priority</option>
+            <option value="due_asc">Due date (earliest)</option>
+            <option value="due_desc">Due date (latest)</option>
+            <option value="priority">Priority (urgent first)</option>
+            <option value="title">Title (A–Z)</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="toolbar-footer">
+        <div class="toolbar-toggles">
+          <label class="checkbox-label" for="filter-hide-done">
+            <input id="filter-hide-done" type="checkbox">
+            <span>Hide completed</span>
+          </label>
+        </div>
+
+        <div class="toolbar-status">
+          <span id="results-count" class="results-count" aria-live="polite"></span>
+          <button id="clear-filters" class="btn-secondary" type="button" hidden>Clear filters</button>
+        </div>
+      </div>
+    </section>
+
+    <section id="work-content" class="work-content" aria-label="Work items">
+      <div id="state-banner" class="state-banner" hidden></div>
+      <div id="loading-state" class="status-panel" role="status">
+        <p class="status-title">Loading studio work…</p>
+        <p class="status-copy">Fetching jobs, team members, and client directory.</p>
+      </div>
+      <div id="error-state" class="status-panel status-error" role="alert" hidden>
+        <p class="status-title">Unable to load work items</p>
+        <p class="status-copy" id="error-message">Please verify the local HTTP server is running.</p>
+        <button id="retry-load" class="btn-primary" type="button">Retry</button>
+      </div>
+      <div id="empty-state" class="status-panel" hidden></div>
+      <div id="work-groups" class="work-groups"></div>
+    </section>
   </main>
 
   <script type="module" src="app.js"></script>
