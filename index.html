@@ -203,9 +203,42 @@
         <button id="retry-load" class="btn-primary" type="button">Retry</button>
       </div>
       <div id="empty-state" class="status-panel" hidden></div>
+      <div id="group-controls" class="group-controls" hidden>
+        <span class="group-controls-hint">Click any job for full details</span>
+        <div class="group-controls-actions">
+          <button id="expand-all-groups" class="btn-ghost" type="button">Expand all</button>
+          <button id="collapse-all-groups" class="btn-ghost" type="button">Collapse all</button>
+        </div>
+      </div>
       <div id="work-groups" class="work-groups"></div>
     </section>
   </main>
+
+  <div id="drawer-backdrop" class="drawer-backdrop" hidden></div>
+  <aside
+    id="detail-drawer"
+    class="detail-drawer"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="drawer-title"
+    hidden
+  >
+    <div class="drawer-head">
+      <div class="drawer-head-meta">
+        <span id="drawer-id" class="drawer-id"></span>
+        <span id="drawer-stage" class="drawer-stage"></span>
+      </div>
+      <button
+        id="drawer-close"
+        class="icon-btn"
+        type="button"
+        aria-label="Close job details"
+      >
+        ✕ Close
+      </button>
+    </div>
+    <div id="drawer-body" class="drawer-body"></div>
+  </aside>
 
   <script type="module" src="app.js"></script>
 </body>

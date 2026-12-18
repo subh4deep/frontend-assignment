@@ -1,13 +1,15 @@
-// Stage 2 Dashboard Controller: wires Stage 1 data layer to responsive UI controls,
-// theme persistence, URL demo-state sync, and accessible navigation.
+// Dashboard Controller: wires Stage 1 data layer & Stage 2 controls to Stage 3
+// collapsible groups, polished work cards, and accessible detail drawer.
 
-import { DEMO_STATES, QUICK_FILTERS, STAGES } from "./js/constants.js";
+import { DEMO_STATES, QUICK_FILTERS, STAGES, STATUSES } from "./js/constants.js";
 import { loadStudioData, parseDemoState } from "./js/data.js";
 import { computeSummary, deriveWorkItems } from "./js/derive.js";
 import { hasActiveFilters } from "./js/dom.js";
 import { createFilters, filterWorkItems, selectWorkView } from "./js/filters.js";
+import { DISPLAY_GROUPS } from "./js/groups.js";
 import {
   populateFilterSelects,
+  renderDetailDrawer,
   renderHeader,
   renderSidebar,
   renderSummaryTiles,
@@ -22,6 +24,13 @@ function computeStageCounts(derivedItems) {
     [STAGES.POST]: filterWorkItems(derivedItems, { stage: STAGES.POST }).length,
     [STAGES.DELIVERIES]: filterWorkItems(derivedItems, { stage: STAGES.DELIVERIES }).length,
   };
+}
+
+function defaultCollapsedForState(demoState) {
+  if (demoState === DEMO_STATES.OVERLOAD) {
+    return new Set([DISPLAY_GROUPS.UPCOMING, DISPLAY_GROUPS.LATER, DISPLAY_GROUPS.DONE]);
+  }
+  return new Set([DISPLAY_GROUPS.DONE]);
 }
 
 function updateUrlDemoState(state, { replace = false } = {}) {
@@ -61,12 +70,21 @@ function initDashboard() {
     clearFiltersBtn: document.getElementById("clear-filters"),
     resultsCount: document.getElementById("results-count"),
     stateBanner: document.getElementById("state-banner"),
+    groupControls: document.getElementById("group-controls"),
+    expandAllBtn: document.getElementById("expand-all-groups"),
+    collapseAllBtn: document.getElementById("collapse-all-groups"),
     loadingState: document.getElementById("loading-state"),
     errorState: document.getElementById("error-state"),
     errorMessage: document.getElementById("error-message"),
     retryLoadBtn: document.getElementById("retry-load"),
     emptyState: document.getElementById("empty-state"),
     workGroups: document.getElementById("work-groups"),
+    drawerBackdrop: document.getElementById("drawer-backdrop"),
+    detailDrawer: document.getElementById("detail-drawer"),
+    drawerId: document.getElementById("drawer-id"),
+    drawerStage: document.getElementById("drawer-stage"),
+    drawerBody: document.getElementById("drawer-body"),
+    drawerClose: document.getElementById("drawer-close"),
   };
 
   const state = {
@@ -74,8 +92,13 @@ function initDashboard() {
     today: "",
     directory: null,
     derivedItems: [],
+    itemsById: new Map(),
     stageCounts: {},
     filters: createFilters(),
+    collapsedGroups: defaultCollapsedForState(parseDemoState()),
+    renderedGroupKeys: [],
+    selectedItemId: null,
+    lastDrawerTrigger: null,
     isLoading: true,
     error: null,
   };
@@ -104,6 +127,51 @@ function initDashboard() {
     }
   }
 
+  function openDrawer(itemId, triggerEl = null) {
+    const item = state.itemsById.get(itemId);
+    if (!item) return;
+
+    state.selectedItemId = itemId;
+    state.lastDrawerTrigger = triggerEl || document.activeElement;
+
+    renderDetailDrawer({
+      drawerIdEl: els.drawerId,
+      drawerStageEl: els.drawerStage,
+      drawerBodyEl: els.drawerBody,
+      item,
+      today: state.today,
+      directory: state.directory,
+    });
+
+    els.drawerBackdrop.hidden = false;
+    els.detailDrawer.hidden = false;
+    document.body.classList.add("drawer-open");
+    renderAll();
+    els.drawerClose.focus();
+  }
+
+  function closeDrawer({ returnFocus = true } = {}) {
+    if (els.detailDrawer.hidden) return;
+    const prevTrigger = state.lastDrawerTrigger;
+    const prevId = state.selectedItemId;
+
+    state.selectedItemId = null;
+    state.lastDrawerTrigger = null;
+    els.detailDrawer.hidden = true;
+    els.drawerBackdrop.hidden = true;
+    document.body.classList.remove("drawer-open");
+    renderAll();
+
+    if (returnFocus) {
+      const target =
+        (prevId && els.workGroups.querySelector(`[data-open-item="${CSS.escape(prevId)}"]`)) ||
+        prevTrigger;
+      if (target && typeof target.focus === "function") {
+        target.focus();
+      }
+    }
+  }
+
   function renderAll() {
     const view = selectWorkView(state.derivedItems, state.filters, state.directory);
     const scopedForTiles = filterWorkItems(state.derivedItems, {
@@ -112,6 +180,14 @@ function initDashboard() {
     });
     const tileSummary = computeSummary(scopedForTiles, state.directory);
     const activeFiltersPresent = hasActiveFilters(state.filters);
+
+    // Auto-expand Completed if user explicitly asks for done items.
+    if (
+      state.filters.status === STATUSES.DONE ||
+      state.filters.quickFilter === QUICK_FILTERS.DONE
+    ) {
+      state.collapsedGroups.delete(DISPLAY_GROUPS.DONE);
+    }
 
     renderHeader({
       pageEyebrowEl: els.pageEyebrow,
@@ -159,8 +235,9 @@ function initDashboard() {
       activeFiltersPresent,
     });
 
-    renderWorkContent({
+    const renderedGroups = renderWorkContent({
       stateBannerEl: els.stateBanner,
+      groupControlsEl: els.groupControls,
       loadingEl: els.loadingState,
       errorEl: els.errorState,
       emptyEl: els.emptyState,
@@ -168,7 +245,11 @@ function initDashboard() {
       view,
       demoState: state.demoState,
       activeFiltersPresent,
+      collapsedGroups: state.collapsedGroups,
+      selectedItemId: state.selectedItemId,
     });
+
+    state.renderedGroupKeys = renderedGroups.map((g) => g.key);
   }
 
   async function loadDataset(nextState, { syncUrl = false, replaceUrl = false } = {}) {
@@ -177,11 +258,17 @@ function initDashboard() {
       updateUrlDemoState(state.demoState, { replace: replaceUrl });
     }
 
+    if (!els.detailDrawer.hidden) {
+      closeDrawer({ returnFocus: false });
+    }
+
     state.isLoading = true;
     state.error = null;
+    state.collapsedGroups = defaultCollapsedForState(state.demoState);
     els.loadingState.hidden = false;
     els.errorState.hidden = true;
     els.emptyState.hidden = true;
+    els.groupControls.hidden = true;
     els.workGroups.innerHTML = "";
     els.subtitle.textContent = "Loading studio work…";
 
@@ -190,6 +277,7 @@ function initDashboard() {
       state.today = loaded.today;
       state.directory = loaded.directory;
       state.derivedItems = deriveWorkItems(loaded.items, loaded.today, loaded.directory);
+      state.itemsById = new Map(state.derivedItems.map((item) => [item.id, item]));
       state.stageCounts = computeStageCounts(state.derivedItems);
       state.isLoading = false;
 
@@ -220,8 +308,29 @@ function initDashboard() {
   els.navToggle.addEventListener("click", openSidebar);
   els.navClose.addEventListener("click", () => closeSidebar({ returnFocus: true }));
   els.sidebarBackdrop.addEventListener("click", () => closeSidebar({ returnFocus: true }));
+
+  // Detail drawer events
+  els.drawerClose.addEventListener("click", () => closeDrawer({ returnFocus: true }));
+  els.drawerBackdrop.addEventListener("click", () => closeDrawer({ returnFocus: true }));
+  els.drawerBody.addEventListener("click", (event) => {
+    const clientBtn = event.target.closest("[data-drawer-filter-client]");
+    if (clientBtn) {
+      state.filters.client = clientBtn.dataset.drawerFilterClient;
+      closeDrawer({ returnFocus: false });
+      return;
+    }
+    const ownerBtn = event.target.closest("[data-drawer-filter-owner]");
+    if (ownerBtn) {
+      state.filters.owner = ownerBtn.dataset.drawerFilterOwner;
+      closeDrawer({ returnFocus: false });
+    }
+  });
+
   document.addEventListener("keydown", (event) => {
-    if (event.key === "Escape" && els.sidebar.classList.contains("is-open")) {
+    if (event.key !== "Escape") return;
+    if (!els.detailDrawer.hidden) {
+      closeDrawer({ returnFocus: true });
+    } else if (els.sidebar.classList.contains("is-open")) {
       closeSidebar({ returnFocus: true });
     }
   });
@@ -282,6 +391,36 @@ function initDashboard() {
     }
   });
 
+  // Group expand/collapse & row details
+  els.expandAllBtn.addEventListener("click", () => {
+    state.collapsedGroups.clear();
+    renderAll();
+  });
+
+  els.collapseAllBtn.addEventListener("click", () => {
+    state.collapsedGroups = new Set(state.renderedGroupKeys);
+    renderAll();
+  });
+
+  els.workGroups.addEventListener("click", (event) => {
+    const toggleBtn = event.target.closest("[data-group-toggle]");
+    if (toggleBtn) {
+      const key = toggleBtn.dataset.groupToggle;
+      if (state.collapsedGroups.has(key)) {
+        state.collapsedGroups.delete(key);
+      } else {
+        state.collapsedGroups.add(key);
+      }
+      renderAll();
+      return;
+    }
+
+    const itemTrigger = event.target.closest("[data-open-item]");
+    if (itemTrigger) {
+      openDrawer(itemTrigger.dataset.openItem, itemTrigger);
+    }
+  });
+
   // Toolbar controls
   els.searchInput.addEventListener("input", () => {
     state.filters.search = els.searchInput.value;
@@ -324,7 +463,6 @@ function initDashboard() {
     }
   });
 
-  // Initial load: ensure URL ?state= is honored and preserved cleanly.
   loadDataset(state.demoState, { syncUrl: false });
 }
 
